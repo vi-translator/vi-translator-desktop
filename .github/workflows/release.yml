@@ -4,8 +4,12 @@
 #
 # Same tag rules as the backend: the tag must look like v1.2.3 and be newer than the latest release.
 #
+# The Windows executables are also code-signed (Authenticode) with the Certum certificate first, so the
+# .sig files are made over the signed files (.github/codesign/README.md).
+#
 # Repository secret:
 #   UPDATE_SIGNING_KEY_PEM  the Ed25519 private key (PEM) matching updater::PUBLIC_KEY
+# Environment "codesign" (v* tags only): secrets CERTUM_EMAIL and CERTUM_OTPAUTH, variable CERTUM_THUMBPRINT
 name: Release
 
 on:
@@ -136,8 +140,61 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  # The Windows executables signed with the Certum certificate (in Certum's cloud: SimplySign Desktop
+  # logs in with a one-time code from the token's secret). After the builds, so no build step runs
+  # while the session is open; x64 signtool signs the arm64 executable too.
+  codesign:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    environment: codesign
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/codesign
+
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: vi-translator-windows-*
+          path: out
+
+      - name: SimplySign Desktop
+        run: ./.github/codesign/Install-SimplySign.ps1
+
+      - name: Log in
+        env:
+          CODESIGN_EMAIL: ${{ secrets.CERTUM_EMAIL }}
+          CODESIGN_OTPAUTH: ${{ secrets.CERTUM_OTPAUTH }}
+          CODESIGN_THUMBPRINT_EXPECTED: ${{ vars.CERTUM_THUMBPRINT }}
+        run: ./.github/codesign/Connect-SimplySign.ps1
+
+      - name: Sign
+        run: ./.github/codesign/Sign-Files.ps1 -Root out -Path 'vi-translator-windows-*/*.exe' -Description 'VI Translator' -DescriptionUrl 'https://vitranslator.app'
+
+      - name: Log out
+        if: always()
+        run: ./.github/codesign/Disconnect-SimplySign.ps1
+
+      # (the same artifact names: the release takes the signed files)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vi-translator-windows-x64
+          path: out/vi-translator-windows-x64/*
+          overwrite: true
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vi-translator-windows-arm64
+          path: out/vi-translator-windows-arm64/*
+          overwrite: true
+          if-no-files-found: error
+
   release:
-    needs: [check, build]
+    needs: [check, build, codesign]
     runs-on: ubuntu-latest
     permissions:
       contents: write
