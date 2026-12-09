@@ -4,7 +4,8 @@
 #   CODESIGN_EMAIL     SimplySign account e-mail
 #   CODESIGN_OTPAUTH   the full otpauth://totp/... URI of the activation QR code
 #   CODESIGN_THUMBPRINT_EXPECTED (optional) SHA-1 thumbprint the certificate must have
-# Nothing secret is printed; every generated code is masked in the log before it is used.
+# Nothing secret is printed: on GitHub Actions the secret and every generated code are masked in the log before use,
+# and outside Actions (a local test) the mask commands are not written at all, since they would print the values.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'Totp.ps1')
@@ -19,8 +20,11 @@ if (-not $email -or -not $otpUri) {
     throw 'CERTUM_EMAIL / CERTUM_OTPAUTH are empty: the job needs "environment: codesign" and those secrets in it (.github/codesign/README.md).'
 }
 if ($expected -and $expected.Length -ne 40) { throw 'thumbprint must be 40 hexadecimal characters (SHA-1).' }
+# ::add-mask:: hides a value in GitHub's log, but in a local console it prints the value: only emit it on Actions.
+function Hide-Value([string]$Value) { if ($env:GITHUB_ACTIONS -eq 'true') { Write-Host "::add-mask::$Value" } }
+
 $otp = ConvertFrom-OtpAuthUri $otpUri
-Write-Host "::add-mask::$($otp.Secret)"
+Hide-Value $otp.Secret
 $key = ConvertFrom-Base32 $otp.Secret
 
 function Get-Period { [long][Math]::Floor([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() / $otp.Period) }
@@ -38,15 +42,19 @@ function Get-FreshCode {
     }
     $script:lastPeriod = $period
     $code = Get-TotpCode -Key $key -Counter $period -Algorithm $otp.Algorithm -Digits $otp.Digits
-    Write-Host "::add-mask::$code"
+    Hide-Value $code
     $code
 }
 
-function Find-SigningCertificate {
-    $all = @(Get-ChildItem Cert:\CurrentUser\My -ErrorAction SilentlyContinue | Where-Object {
+function Get-CodeSigningCertificates {
+    @(Get-ChildItem Cert:\CurrentUser\My -ErrorAction SilentlyContinue | Where-Object {
             $_.HasPrivateKey -and ($_.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq '1.3.6.1.5.5.7.3.3' }) -and
             $_.NotBefore -le (Get-Date) -and $_.NotAfter -gt (Get-Date)
         })
+}
+
+function Find-SigningCertificate {
+    $all = Get-CodeSigningCertificates
     if ($expected) { return @($all | Where-Object { $_.Thumbprint -eq $expected }) | Select-Object -First 1 }
     $certum = @($all | Where-Object { $_.Issuer -match 'Certum' })
     if ($certum.Count -gt 1) { throw "Several Certum code-signing certificates are available ($($certum.Thumbprint -join ', ')); set the CERTUM_THUMBPRINT variable." }
@@ -89,9 +97,29 @@ public delegate bool EnumProc(System.IntPtr h, System.IntPtr p);
     $found
 }
 
+function Stop-SimplySign {
+    & $exe /close 2>$null
+    for ($i = 0; $i -lt 15 -and (Get-Process SimplySignDesktop -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }
+    Get-Process SimplySignDesktop -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep -Seconds 1
+}
+
+# SimplySign's own log says whether the login itself worked ("login ok" / "login failed(n)") and lists the
+# certificates on the card. It holds no codes or tokens; the account e-mail is redacted before printing.
+function Write-SimplySignLog {
+    $file = Join-Path ([Environment]::GetFolderPath('MyDocuments')) ("SimplySignLog\SimplySign_{0}_log.txt" -f (Get-Date -Format 'yyyy_MM_dd'))
+    if (-not (Test-Path $file)) { Write-Host "No SimplySign log at $file"; return }
+    Write-Host '--- SimplySign log (last 60 lines, e-mail addresses redacted) ---'
+    Get-Content $file -Tail 60 | ForEach-Object { $_ -replace '[^\s@]+@[^\s@]+', '<e-mail>' } | Write-Host
+    Write-Host '--- end of SimplySign log ---'
+}
+
 $cert = $null
 # 1) The client's own unattended login: SimplySignDesktop.exe /autologin <account> <token>.
 for ($attempt = 1; $attempt -le 3 -and -not $cert; $attempt++) {
+    # A second /autologin closes the running instance, which logs out and unregisters its certificates; close it
+    # first and wait for it to exit so every attempt starts clean.
+    if ($attempt -gt 1) { Stop-SimplySign }
     $code = Get-FreshCode
     Write-Host "Login attempt $attempt (/autologin)..."
     Start-Process -FilePath $exe -ArgumentList @('/autologin', $email, $code) | Out-Null
@@ -102,8 +130,7 @@ for ($attempt = 1; $attempt -le 3 -and -not $cert; $attempt++) {
 # 2) Fallback: fill in the login dialog (account, Tab, token, Enter) through the clipboard.
 if (-not $cert) {
     Write-Host 'Falling back to the login dialog...'
-    & $exe /close 2>$null; Start-Sleep -Seconds 3
-    Get-Process SimplySignDesktop -ErrorAction SilentlyContinue | Stop-Process -Force
+    Stop-SimplySign
     New-ItemProperty -Path 'HKCU:\Software\Certum\SimplySign' -Name ShowLoginDialogOnStart -Value 1 -PropertyType DWord -Force | Out-Null
     $shell = New-Object -ComObject WScript.Shell
     for ($attempt = 1; $attempt -le 2 -and -not $cert; $attempt++) {
@@ -122,11 +149,22 @@ if (-not $cert) {
         $shell.SendKeys('{ENTER}')
         Set-Clipboard -Value ' '
         $cert = Wait-Certificate 45
-        if (-not $cert) { $shell.SendKeys('{ENTER}'); Start-Sleep -Seconds 2 }  # dismiss an error box, if any
+        if (-not $cert) {
+            Write-Windows | Out-Null  # shows an error box's title before it is dismissed
+            $shell.SendKeys('{ENTER}'); Start-Sleep -Seconds 2  # dismiss an error box, if any
+        }
     }
 }
 
-if (-not $cert) { throw 'SimplySign login failed: no Certum code-signing certificate appeared in CurrentUser\My. Check the e-mail/otpauth secrets and that the certificate is active.' }
+if (-not $cert) {
+    Write-SimplySignLog
+    $present = @(Get-CodeSigningCertificates | Where-Object { $_.Issuer -match 'Certum' })
+    if ($expected -and $present) {
+        # Thumbprints are not secret; showing them makes a wrong CERTUM_THUMBPRINT obvious.
+        throw "Logged in, but no certificate matches CERTUM_THUMBPRINT $expected. Certum code-signing certificates in CurrentUser\My: $($present.Thumbprint -join ', '). Update the CERTUM_THUMBPRINT variable."
+    }
+    throw 'SimplySign login failed: no Certum code-signing certificate appeared in CurrentUser\My. Check the e-mail/otpauth secrets and that the certificate is active (see the SimplySign log above).'
+}
 
 # The subject (the certificate holder's name) is not printed: workflow logs of public repositories are public.
 Write-Host "Connected. Certificate issued by: $($cert.Issuer)"
