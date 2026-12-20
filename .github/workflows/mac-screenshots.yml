@@ -9,10 +9,11 @@ on:
     inputs:
       tag: { description: "Release tag", required: true, type: string, default: v2.2.0 }
       clicks: { description: "Space-separated name:x,y", required: false, type: string, default: "" }
+      runner: { description: "macos-latest (Apple silicon) or macos-15-intel", required: false, type: string, default: macos-latest }
 
 jobs:
   shots:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 20
     steps:
       - name: Tools
@@ -24,9 +25,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" -p vi-translator-macos-arm64 -D app
-          chmod +x app/vi-translator-macos-arm64
-          nohup app/vi-translator-macos-arm64 > app.log 2>&1 &
+          A=arm64; [ "$(uname -m)" = x86_64 ] && A=x64
+          gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" -p "vi-translator-macos-$A" -D app
+          chmod +x "app/vi-translator-macos-$A"
+          system_profiler SPDisplaysDataType | grep -i resolution || true
+          nohup "app/vi-translator-macos-$A" > app.log 2>&1 &
           sleep 30
 
       - name: Capture
