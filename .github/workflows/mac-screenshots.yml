@@ -1,0 +1,72 @@
+# Screenshots of the Mac app for the Mac App Store, taken on a GitHub macOS runner: the released
+# Apple silicon executable opens, then each "name:x,y" in `clicks` is clicked (points from the
+# window's top-left corner) and the window captured. The workflow artifact "mac-screenshots" has
+# each capture as it is and fitted to 1440x900 (a Mac App Store size), plus the whole screen first.
+name: Mac screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: "Release tag", required: true, type: string, default: v2.2.0 }
+      clicks: { description: "Space-separated name:x,y", required: false, type: string, default: "" }
+
+jobs:
+  shots:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Tools
+        run: |
+          brew install cliclick
+          python3 -m pip install --break-system-packages --quiet pyobjc-framework-Quartz pillow
+
+      - name: Open the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" -p vi-translator-macos-arm64 -D app
+          chmod +x app/vi-translator-macos-arm64
+          nohup app/vi-translator-macos-arm64 > app.log 2>&1 &
+          sleep 30
+
+      - name: Capture
+        env:
+          CLICKS: ${{ inputs.clicks }}
+        run: |
+          mkdir -p shots
+          screencapture -x shots/00-screen.png
+          cat > shoot.py <<'PY'
+          import os, subprocess, time, Quartz
+          from PIL import Image
+          def window():
+              for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID):
+                  if 'VI Translator' in (w.get('kCGWindowName') or '') and w.get('kCGWindowLayer') == 0:
+                      return w['kCGWindowNumber'], w['kCGWindowBounds']
+          wid, b = window()
+          print('window', wid, dict(b))
+          print('screen', Quartz.CGDisplayBounds(Quartz.CGMainDisplayID()))
+          def shot(name):
+              f = f'shots/{name}.png'
+              subprocess.run(['screencapture', '-x', '-o', f'-l{wid}', f], check=True)
+              im = Image.open(f).convert('RGB')
+              im.thumbnail((1440, 900), Image.LANCZOS)
+              bg = Image.new('RGB', (1440, 900), im.getpixel((2, im.height // 2)))
+              bg.paste(im, ((1440 - im.width) // 2, (900 - im.height) // 2))
+              bg.save(f'shots/{name}-1440x900.png')
+              print(name, Image.open(f).size)
+          shot('01-start')
+          for i, c in enumerate(os.environ.get('CLICKS', '').split(), 2):
+              name, xy = c.split(':')
+              x, y = map(float, xy.split(','))
+              subprocess.run(['cliclick', f'c:{int(b["X"] + x)},{int(b["Y"] + y)}'], check=True)
+              time.sleep(3)
+              shot(f'{i:02d}-{name}')
+          PY
+          python3 shoot.py
+          tail -20 app.log || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-screenshots
+          path: shots/
