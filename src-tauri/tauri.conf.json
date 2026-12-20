@@ -11,6 +11,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "VI Translator",
         "width": 1400,
         "height": 880,

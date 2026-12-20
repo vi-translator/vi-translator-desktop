@@ -95,7 +95,11 @@ fn ensure_window(app: &AppHandle, label: &str, area_id: &str) -> Option<tauri::W
     if let Some(w) = app.get_webview_window(label) {
         return Some(w);
     }
-    let win = WebviewWindowBuilder::new(app, label, WebviewUrl::App("overlay.html".into()))
+    let mut b = WebviewWindowBuilder::new(app, label, WebviewUrl::App("overlay.html".into()));
+    if let Some(dir) = crate::webview_data_dir() {
+        b = b.data_directory(dir); // the main window's (see webview_data_dir)
+    }
+    let win = b
         .title("VI Translator overlay")
         .initialization_script(format!("window.__AREA__ = {};", serde_json::to_string(area_id).ok()?))
         .transparent(true)

@@ -110,6 +110,17 @@ fn app_data_root() -> PathBuf {
 fn data_dir() -> PathBuf {
     app_data_root().join(IDENTIFIER)
 }
+/// The Store copy's own WebView2 folder. Every other build uses Tauri's default
+/// (%LOCALAPPDATA%\com.vitranslator.app\EBWebView), and WebView2 can't open a folder that another app's
+/// copy already has open (0x8007139F): with the portable app running, the Store app closed at once.
+pub fn webview_data_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    if updater::store_install() {
+        let local = std::env::var_os("LOCALAPPDATA")?;
+        return Some(PathBuf::from(local).join(IDENTIFIER).join("EBWebView-store"));
+    }
+    None
+}
 fn config_path() -> PathBuf {
     data_dir().join("config.json")
 }
@@ -2060,6 +2071,16 @@ fn main() {
         .manage(AppState { cfg: cfg.clone(), shared: shared.clone(), saver: saver.clone(), memory: memory.clone(), update: update.clone() })
         .invoke_handler(tauri::generate_handler![app_version, dev_build, dev_report, has_offline, memory_line, memory_probe, get_phone, get_buttons, update_status, install_update, lan_info, open_lan_page, find_tvs, connect_tv, list_tvs, set_tv_on, remove_tv, list_langs, list_sources, window_still, find_picture, vcam_status, sound_inputs, sound_status, set_snap_hotkey, back_to_game, get_config, save_config, page_options, settings_schema, list_windows, list_screens, list_fonts, get_screen, frame_saver_status, open_frames_folder, save_preview, open_previews_folder, take_snapshot, save_snapshot_render, open_snapshots_folder, perf_status, memory_status, memory_clear, open_xbox, ps5_status, ps5_sign_in, ps5_browser_sign_in, ps5_login_url, ps5_sign_in_address, ps5_set_account, ps5_wake, ps5_set_sound, ps5_sign_out, ps5_find, ps5_link, ps5_forget, ps5_login_pin, xbox_status, xbox_sign_in, xbox_cancel_sign_in, xbox_open_link, xbox_sign_out, xbox_consoles, xbox_choose, xbox_forget_console, xbox_set_sound, xbox_set_controllers, video_state, video_control, list_recordings, pick_video])
         .setup(move |app| {
+            {
+                // the main window ("create": false in tauri.conf.json), so the Store copy can have its own
+                // WebView2 folder
+                let conf = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("no main window")?;
+                let mut b = tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?;
+                if let Some(dir) = webview_data_dir() {
+                    b = b.data_directory(dir);
+                }
+                b.build()?;
+            }
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_title(&format!("VI Translator {}", shown_version()));
             }
