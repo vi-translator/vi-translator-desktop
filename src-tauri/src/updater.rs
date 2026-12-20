@@ -113,12 +113,35 @@ pub fn in_app_bundle() -> bool {
     std::env::current_exe().ok().is_some_and(|p| is_app_bundle_exe(&p))
 }
 
+/// Installed from the Microsoft Store (the MSIX package, .github/msix): the app has a package
+/// identity, its folder is read-only and the Store brings the updates.
+#[cfg(windows)]
+pub fn store_install() -> bool {
+    use windows::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER;
+    use windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
+    let mut len = 0u32;
+    // a packaged app: "the buffer is too small" for its name; not packaged: APPMODEL_ERROR_NO_PACKAGE
+    let r = unsafe { GetCurrentPackageFullName(&mut len, None) };
+    r == ERROR_INSUFFICIENT_BUFFER
+}
+
+/// Installed from a store that brings the updates itself: Flathub or the Snap Store on Linux
+/// (their sandboxes set FLATPAK_ID / SNAP), the Mac App Store (its required App Sandbox sets
+/// APP_SANDBOX_CONTAINER_ID). Their app files are read-only too.
+#[cfg(not(windows))]
+pub fn store_install() -> bool {
+    ["FLATPAK_ID", "SNAP", "APP_SANDBOX_CONTAINER_ID"].iter().any(|v| std::env::var_os(v).is_some())
+}
+
 fn is_app_bundle_exe(exe: &Path) -> bool {
     exe.to_str().is_some_and(|s| s.contains(".app/Contents/MacOS/"))
 }
 
 /// Download, verify, swap the executable. Returns the path of the new executable (to restart).
 pub fn install(u: &Update) -> Result<PathBuf> {
+    if store_install() {
+        bail!("VI Translator from a store is updated by the store");
+    }
     if in_app_bundle() {
         bail!("VI Translator.app is updated with its new .dmg, from the release's page");
     }
@@ -168,6 +191,9 @@ pub fn clean_up() {
 
 /// Background check: on start (after a minute) and every hour; tells the window when an update exists.
 pub fn run(app: AppHandle, cfg: Arc<Mutex<Config>>, found: Arc<Mutex<Option<Update>>>) {
+    if store_install() {
+        return; // the store updates it (its files can't be replaced)
+    }
     clean_up();
     std::thread::sleep(Duration::from_secs(60));
     loop {

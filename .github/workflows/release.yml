@@ -262,15 +262,59 @@ jobs:
           overwrite: true
           if-no-files-found: error
 
+  # The Microsoft Store package (.github/msix): the signed Windows executables in a .msixbundle, a
+  # workflow artifact ("microsoft-store", not a release file) to upload in Partner Center, which signs
+  # it. Runs once the repository's variables MSIX_IDENTITY_NAME, MSIX_PUBLISHER and
+  # MSIX_PUBLISHER_DISPLAY_NAME (Partner Center, Product identity) are set.
+  msstore:
+    needs: [check, codesign]
+    if: vars.MSIX_IDENTITY_NAME != ''
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            .github/msix
+            src-tauri/icons
+
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: vi-translator-windows-*
+          path: out
+
+      - name: Pack
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+          V: ${{ needs.check.outputs.version }}
+        run: |
+          ./.github/msix/Build-Msix.ps1 -Version $env:V -Out store -Exe @{
+            x64 = 'out/vi-translator-windows-x64/vi-translator-windows-x64.exe'
+            arm64 = 'out/vi-translator-windows-arm64/vi-translator-windows-arm64.exe'
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store
+          path: store/*.msixbundle
+          if-no-files-found: error
+
   release:
     needs: [check, build, codesign]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      # (the apps' files only: not the Microsoft Store package)
       - uses: actions/download-artifact@v5
         with:
           path: out
+          pattern: vi-translator-*
           merge-multiple: true
 
       # Each .sig signs "vi-translator-update-v1", the file's name, the version and the file's SHA-256
