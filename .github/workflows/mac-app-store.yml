@@ -33,7 +33,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           path: mas-config
-          sparse-checkout: src-tauri/macos-appstore.entitlements
+          sparse-checkout: |
+            src-tauri/macos-appstore.entitlements
+            src-tauri/icons/icon.icns
           sparse-checkout-cone-mode: false
 
       - name: Rust
@@ -103,6 +105,11 @@ jobs:
           /usr/libexec/PlistBuddy -c "Delete :ITSAppUsesNonExemptEncryption" "$PL" 2>/dev/null || true
           /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PL"
           cp "$RUNNER_TEMP/embedded.provisionprofile" "$APP/Contents/embedded.provisionprofile"
+          # the icon with its 1024 px (512 pt @2x) image, which the App Store requires
+          cp mas-config/src-tauri/icons/icon.icns "$APP/Contents/Resources/icon.icns"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIconFile icon.icns" "$PL" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string icon.icns" "$PL"
+          # readable by every user (the keychain step's umask 077 made the copied profile owner-only)
+          chmod -R u+rwX,go+rX "$APP"
           codesign --force --timestamp --options runtime --entitlements mas-config/src-tauri/macos-appstore.entitlements \
             --sign "Apple Distribution: Fouad Almalki (8YGTW4Y34C)" "$APP"
           codesign --verify --strict --verbose=2 "$APP"
