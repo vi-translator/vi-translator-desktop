@@ -1,0 +1,76 @@
+# Snap Store package: the release's own Linux binary (release.yml), with Ubuntu's Tesseract; GTK 3, WebKitGTK 4.1
+# and the rest come from the GNOME extension. Built by .github/workflows/snap.yml, which puts the binary for the
+# build's architecture next to this file as vi-translator and sets the version.
+name: vi-translator
+title: VI Translator
+base: core24
+version: '0.0.0' # (the release's, set by snap.yml)
+summary: Live translated subtitles for your games
+description: |
+  VI Translator shows a game's subtitles translated into your language, live, while you play.
+
+  It reads the subtitles from the game's picture: a game window, a capture card connected to your console, or the
+  app's own Remote Play player that connects to your gaming console over your home network. It translates each line
+  as it appears and shows the translation over the game, in a window beside it, or on other screens.
+
+  - Reads subtitles, objectives and messages on screen, and translates them as they appear
+  - Snapshot: one keyboard shortcut translates a whole page at once: menus, maps, phone messages
+  - The translations on your computer, on your phone or tablet in a browser, on your TV with the VI Translator TV app, or in OBS for streaming
+  - Ready-made, reviewed translations for supported games, kept on your computer
+  - Right-to-left languages such as Arabic shown properly
+  - The app speaks 33 languages
+
+  Lines the translation memory knows are free, and there is a free offline translator; for the others, use your own
+  key for DeepL, Google, Microsoft Azure, LibreTranslate, Claude or ChatGPT.
+
+  Capture cards: connect the camera interface (snap connect vi-translator:camera).
+
+  VI Translator is an unofficial fan project, not affiliated with or endorsed by any console maker or game publisher.
+  All trademarks belong to their respective owners.
+license: AGPL-3.0-only
+website: https://vitranslator.app
+source-code: https://github.com/vi-translator/vi-translator-desktop
+issues: https://github.com/vi-translator/vi-translator-desktop/issues
+icon: packaging/linux/icons/512.png
+grade: stable
+confinement: strict
+
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  vi-translator:
+    command: usr/bin/vi-translator
+    desktop: usr/share/applications/app.vitranslator.VITranslator.desktop
+    common-id: app.vitranslator.VITranslator
+    extensions: [gnome]
+    environment:
+      TESSDATA_PREFIX: $SNAP/usr/share/tesseract-ocr/5/tessdata
+    plugs:
+      - network # translation services, Remote Play, the reviewed translations
+      - network-bind # the page phones, TVs and OBS open on the home network
+      - home # Documents/VI Translator (translation memory) and Pictures/VI Translator (snapshots)
+      - camera # capture cards
+      - audio-playback # the game's sound in the Remote Play player
+      - joystick # game controllers for Remote Play
+      - opengl
+      - x11 # reading the game's window on X11 (Wayland: the screencast portal, through the desktop plug)
+
+parts:
+  vi-translator:
+    plugin: nil
+    source: .
+    stage-packages:
+      - libtesseract5
+      - tesseract-ocr-eng
+    override-build: |
+      install -Dm755 vi-translator "$CRAFT_PART_INSTALL/usr/bin/vi-translator"
+      install -Dm644 packaging/linux/app.vitranslator.VITranslator.metainfo.xml \
+        "$CRAFT_PART_INSTALL/usr/share/metainfo/app.vitranslator.VITranslator.metainfo.xml"
+      install -Dm644 packaging/linux/icons/512.png \
+        "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/app.vitranslator.VITranslator.png"
+      # (the snap's own icon path in its desktop file)
+      sed 's|^Icon=.*|Icon=${SNAP}/usr/share/icons/hicolor/512x512/apps/app.vitranslator.VITranslator.png|' \
+        packaging/linux/app.vitranslator.VITranslator.desktop \
+        | install -Dm644 /dev/stdin "$CRAFT_PART_INSTALL/usr/share/applications/app.vitranslator.VITranslator.desktop"

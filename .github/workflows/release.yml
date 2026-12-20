@@ -271,6 +271,14 @@ jobs:
       tag: ${{ github.ref_name }}
     secrets: inherit
 
+  # the Snap Store package, from the published release's Linux binaries
+  snap:
+    needs: release
+    uses: ./.github/workflows/snap.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
+
   # The Microsoft Store package (.github/msix): the signed Windows executables in a .msixbundle, a
   # workflow artifact ("microsoft-store", not a release file) to upload in Partner Center, which signs
   # it. Runs once the repository's variables MSIX_IDENTITY_NAME, MSIX_PUBLISHER and

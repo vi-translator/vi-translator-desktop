@@ -1,0 +1,64 @@
+# The Snap Store package of a release (packaging/snap/snapcraft.yaml), from the release's own Linux binaries.
+# Called by release.yml after the release is published, or run by hand for a tag. Publishes to the Snap Store's
+# stable channel when the SNAPCRAFT_STORE_CREDENTIALS secret is set (snapcraft export-login); otherwise it only
+# builds the .snap files as an artifact.
+name: Snap
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (vX.Y.Z)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  snap:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    env:
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            packaging
+          sparse-checkout-cone-mode: true
+
+      - name: The release's binary, and the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "vi-translator-linux-${{ matrix.arch }}" -O vi-translator
+          chmod +x vi-translator
+          cp packaging/snap/snapcraft.yaml snapcraft.yaml
+          sed -i "s/^version: .*/version: '${TAG#v}'/" snapcraft.yaml
+          grep '^version' snapcraft.yaml
+
+      - uses: snapcore/action-build@v1
+        id: build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snap-${{ matrix.arch }}
+          path: ${{ steps.build.outputs.snap }}
+
+      - name: Publish to the Snap Store (stable)
+        if: env.SNAPCRAFT_STORE_CREDENTIALS != ''
+        uses: snapcore/action-publish@v1
+        with:
+          snap: ${{ steps.build.outputs.snap }}
+          release: stable

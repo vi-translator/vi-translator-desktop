@@ -1,0 +1,83 @@
+# Flatpak manifest (Flathub): the release's own Linux binary, built and tested by release.yml, with Tesseract
+# (the Linux app's text reader) built here. Everything else the binary links (GTK 3, WebKitGTK 4.1, libsoup 3,
+# GBM, Wayland, xcb) is in the GNOME runtime.
+id: app.vitranslator.VITranslator
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: vi-translator
+finish-args:
+  - --share=network # translation services, Remote Play, the reviewed translations
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio # the game's sound in the Remote Play player
+  - --device=all # capture cards (V4L2), game controllers, the GPU
+  # the translation memory (Documents/VI Translator/translation-db) and snapshots (Pictures/VI Translator)
+  - --filesystem=xdg-documents/VI Translator:create
+  - --filesystem=xdg-pictures/VI Translator:create
+modules:
+  - name: leptonica
+    buildsystem: autotools
+    config-opts:
+      - --disable-static
+      - --disable-programs
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /lib/cmake
+      - '*.la'
+    sources:
+      - type: archive
+        url: https://github.com/DanBloomberg/leptonica/releases/download/1.87.0/leptonica-1.87.0.tar.gz
+        sha256: c73363397f96eb1295602bf44d708a994ad42046c791bf03ea0505d829bdb6a7
+
+  - name: tesseract
+    buildsystem: autotools
+    config-opts:
+      - --disable-static
+      - --disable-openmp
+      - --disable-graphics
+      - --disable-doc
+      - --without-curl
+      - --without-archive
+    cleanup:
+      - /bin
+      - /include
+      - /lib/pkgconfig
+      - '*.la'
+    sources:
+      - type: archive
+        url: https://github.com/tesseract-ocr/tesseract/archive/refs/tags/5.5.6.tar.gz
+        sha256: 0344a7f4dee60cb59aa3898537db71e704657e7ed5d1ab3d4abf21f15c8a6cdd
+      # English, which the app reads (/app/share/tessdata, Tesseract's default here)
+      - type: file
+        url: https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/eng.traineddata
+        sha256: 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
+    post-install:
+      - install -Dm644 eng.traineddata /app/share/tessdata/eng.traineddata
+
+  - name: vi-translator
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 vi-translator /app/bin/vi-translator
+      - install -Dm644 src/packaging/linux/app.vitranslator.VITranslator.desktop /app/share/applications/app.vitranslator.VITranslator.desktop
+      - install -Dm644 src/packaging/linux/app.vitranslator.VITranslator.metainfo.xml /app/share/metainfo/app.vitranslator.VITranslator.metainfo.xml
+      - for s in 128 256 512; do install -Dm644 src/packaging/linux/icons/$s.png /app/share/icons/hicolor/${s}x${s}/apps/app.vitranslator.VITranslator.png; done
+    sources:
+      - type: file
+        only-arches: [x86_64]
+        url: https://github.com/vi-translator/vi-translator-desktop/releases/download/v2.2.0/vi-translator-linux-x64
+        sha256: 8924fde489f2c61d0789d2c4b2d2ab273d4355a78af738295443246b49318535
+        dest-filename: vi-translator
+      - type: file
+        only-arches: [aarch64]
+        url: https://github.com/vi-translator/vi-translator-desktop/releases/download/v2.2.0/vi-translator-linux-arm64
+        sha256: f85f9a0ca1e0756777c02f4c6d4fd55fca63316395baee7a6886428e4038c404
+        dest-filename: vi-translator
+      # the desktop file, AppStream metadata and icons (packaging/linux)
+      - type: git
+        url: https://github.com/vi-translator/vi-translator-desktop.git
+        commit: PACKAGING_COMMIT
+        disable-submodules: true
+        dest: src

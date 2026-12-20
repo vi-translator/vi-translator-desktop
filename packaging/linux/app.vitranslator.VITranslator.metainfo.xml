@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata for Flathub, the Snap Store and software centers -->
+<component type="desktop-application">
+  <id>app.vitranslator.VITranslator</id>
+  <name>VI Translator</name>
+  <summary>Live translated subtitles for your games</summary>
+  <developer id="app.vitranslator">
+    <name>Fouad Almalki</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <launchable type="desktop-id">app.vitranslator.VITranslator.desktop</launchable>
+  <provides>
+    <binary>vi-translator</binary>
+  </provides>
+
+  <description>
+    <p>
+      VI Translator shows a game's subtitles translated into your language, live, while you play.
+    </p>
+    <p>
+      It reads the subtitles from the game's picture: a game window, a capture card connected to your console,
+      or the app's own Remote Play player that connects to your gaming console over your home network. It
+      translates each line as it appears and shows the translation over the game, in a window beside it, or on
+      other screens.
+    </p>
+    <ul>
+      <li>Reads subtitles, objectives and messages on screen, and translates them as they appear</li>
+      <li>Snapshot: one keyboard shortcut translates a whole page at once: menus, maps, phone messages</li>
+      <li>The translations on your computer, on your phone or tablet in a browser, on your TV with the VI Translator TV app, or in OBS for streaming</li>
+      <li>Ready-made, reviewed translations for supported games, kept on your computer</li>
+      <li>Right-to-left languages such as Arabic shown properly</li>
+      <li>The app speaks 33 languages</li>
+    </ul>
+    <p>
+      Lines the translation memory knows are free, and there is a free offline translator; for the others, use
+      your own key for DeepL, Google, Microsoft Azure, LibreTranslate, Claude or ChatGPT.
+    </p>
+    <p>
+      VI Translator is an unofficial fan project, not affiliated with or endorsed by any console maker or game
+      publisher. All trademarks belong to their respective owners.
+    </p>
+  </description>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Translator settings: the translation services and the language</caption>
+      <image>https://raw.githubusercontent.com/vi-translator/vi-translator-desktop/main/packaging/screenshots/1-translator.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Play: the live translations beside the game's picture</caption>
+      <image>https://raw.githubusercontent.com/vi-translator/vi-translator-desktop/main/packaging/screenshots/2-play.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Snapshot: translate a whole page at once</caption>
+      <image>https://raw.githubusercontent.com/vi-translator/vi-translator-desktop/main/packaging/screenshots/3-snapshot.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Game profile: how the translations look over the game</caption>
+      <image>https://raw.githubusercontent.com/vi-translator/vi-translator-desktop/main/packaging/screenshots/4-profile.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Show on: overlays, OBS, phones and TVs</caption>
+      <image>https://raw.githubusercontent.com/vi-translator/vi-translator-desktop/main/packaging/screenshots/5-show-on.png</image>
+    </screenshot>
+  </screenshots>
+
+  <url type="homepage">https://vitranslator.app</url>
+  <url type="bugtracker">https://github.com/vi-translator/vi-translator-desktop/issues</url>
+  <url type="vcs-browser">https://github.com/vi-translator/vi-translator-desktop</url>
+
+  <categories>
+    <category>Utility</category>
+    <category>Game</category>
+  </categories>
+  <keywords>
+    <keyword>translator</keyword>
+    <keyword>subtitles</keyword>
+    <keyword>translation</keyword>
+    <keyword>OCR</keyword>
+    <keyword>remote play</keyword>
+    <keyword>capture card</keyword>
+    <keyword>Arabic</keyword>
+  </keywords>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#f6a2c4</color>
+    <color type="primary" scheme_preference="dark">#3a1748</color>
+  </branding>
+
+  <requires>
+    <display_length compare="ge">1000</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="2.2.0" date="2026-12-20">
+      <description>
+        <p>First release in the Linux stores.</p>
+      </description>
+    </release>
+  </releases>
+</component>

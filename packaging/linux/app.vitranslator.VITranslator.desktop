@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=VI Translator
+GenericName=Game Subtitle Translator
+Comment=Live translated subtitles for your games
+Exec=vi-translator
+Icon=app.vitranslator.VITranslator
+Terminal=false
+Categories=Utility;Game;
+Keywords=translator;subtitles;translation;OCR;remote play;capture card;
+StartupWMClass=vi-translator
