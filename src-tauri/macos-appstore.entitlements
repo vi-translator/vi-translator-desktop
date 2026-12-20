@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The Mac App Store build (release.yml, job macappstore): App Sandbox, which the App Store requires,
+     with what the app uses. The app is the iOS app's (app.vitranslator.phone, universal purchase). -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.application-identifier</key>
+	<string>8YGTW4Y34C.app.vitranslator.phone</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>8YGTW4Y34C</string>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- translations, sign-ins, PS5 and Xbox Remote Play -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- the phone, TV and OBS pages served on the home network -->
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<!-- a capture card: its picture and its sound -->
+	<key>com.apple.security.device.camera</key>
+	<true/>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<!-- controllers for Remote Play -->
+	<key>com.apple.security.device.usb</key>
+	<true/>
+	<key>com.apple.security.device.bluetooth</key>
+	<true/>
+	<!-- snapshots and previews saved in Pictures/VI Translator -->
+	<key>com.apple.security.assets.pictures.read-write</key>
+	<true/>
+	<!-- a video or recording chosen to play (Debugging) -->
+	<key>com.apple.security.files.user-selected.read-only</key>
+	<true/>
+</dict>
+</plist>
